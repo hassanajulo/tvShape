@@ -1,0 +1,252 @@
+time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, framework = NULL, shape_threshold = 1, critical_periods = NULL, distance = NULL) {
+  
+  if (is.null(calib) || !is.data.frame(calib) || nrow(calib) == 0) {
+    stop("calib must be a non-empty data frame.")
+  }
+  
+  if (is.null(proj) || !is.data.frame(proj) || nrow(proj) == 0) {
+    stop("proj must be a non-empty data frame.")
+  }
+  
+  if (length(env_conds) == 0) {
+    stop("env_conds must be provided.")
+  }
+  
+  missing_calib <- setdiff(env_conds, colnames(calib))
+  missing_proj  <- setdiff(env_conds, colnames(proj))
+  
+  if (length(missing_calib) > 0) {
+    stop("env_conds not found in calib: ", paste(missing_calib, collapse = ", "))
+  }
+  
+  if (length(missing_proj) > 0) {
+    stop("env_conds not found in proj: ", paste(missing_proj, collapse = ", "))
+  }
+  
+  if (!all(c("x", "y") %in% colnames(proj))) {
+    stop("proj must contain 'x' and 'y' columns.")
+  }
+  
+  if (!all(c("x", "y") %in% colnames(calib))) {
+    stop("calib must contain 'x' and 'y' columns.")
+  }
+  
+  if (!isTRUE(distance %in% c("euclidean", "mahalanobis"))){
+    stop("distance must be 'euclidean' or 'mahalanobis'.")
+  }
+  
+  if (!is.numeric(shape_threshold) || length(shape_threshold) != 1 || is.na(shape_threshold)) {
+    stop("shape_threshold must be a single number.")
+  }
+  
+  if (!isTRUE(framework %in% c("pooled-calibration", "period-matched"))){
+    stop("framework must be 'pooled-calibration' or 'period-matched'.")
+  }
+  
+  if (is.null(calib_period)){
+    stop("calib_period must be provided.")
+  }
+  
+  if (is.null(proj_period)){
+    stop("proj_period must be provided.")
+  }
+  
+  if (anyNA(calib_period)){
+    stop("calib_period must not contain NA values.")
+  }
+  
+  if (anyNA(proj_period)) {
+    stop("proj_period must not contain NA values.")
+  }
+  
+  calib <- calib %>% mutate(pseudo_period = calib[[calib_period]])
+  proj <- proj %>% mutate(pseudo_period = proj[[calib_period]])
+  
+  bad_periods <- character(0)
+  
+  if (framework == "period-matched") {
+    
+    calib_split <- split(calib, as.character(calib$pseudo_period))
+    periods     <- unique(as.character(proj$pseudo_period))
+    p_vars      <- length(env_conds)
+    
+    no_data <- character(0)
+    errors  <- character(0)
+    
+    for (p in periods) {
+      calib_p <- calib_split[[p]]
+      
+      tr <- if (is.null(calib_p)) NULL else stats::na.omit(calib_p[, env_conds, drop = FALSE])
+      if (is.null(tr) || nrow(tr) == 0) {
+        no_data <- c(no_data, p)
+        next
+      }
+      
+      nonfinite <- names(tr)[vapply(tr, function(v) any(!is.finite(v)), logical(1))]
+      if (length(nonfinite) > 0) {
+        errors <- c(errors, sprintf("  - %s: non-finite values (Inf/-Inf) in %s", p, paste(nonfinite, collapse = ", ")))
+        next
+      }
+      
+      sds     <- vapply(tr, stats::sd, numeric(1))
+      zero_sd <- names(sds)[is.na(sds) | sds < 1e-8]
+      if (length(zero_sd) > 0) {
+        errors <- c(errors, sprintf("  - %s: zero variance in %s", p, paste(zero_sd, collapse = ", ")))
+        next
+      }
+      
+      if (distance == "mahalanobis") {
+        cm <- suppressWarnings(stats::cor(tr))
+        if (anyNA(cm) || any(!is.finite(cm))) {
+          errors <- c(errors, sprintf("  - %s: correlation matrix could not be computed (NA/NaN)", p))
+        } else if (qr(cm)$rank < p_vars) {
+          errors <- c(errors, sprintf(
+            "  - %s: singular covariance (%d complete rows, %d variables; collinear or too few rows)",
+            p, nrow(tr), p_vars))
+        }
+      }
+    }
+    
+    if (length(errors) > 0) {
+      stop("Calibration data cannot be used for the following period(s):\n",
+           paste(errors, collapse = "\n"), call. = FALSE)
+    }
+    
+    bad_periods <- no_data
+    
+    if (length(no_data) > 0) {
+      warning(sprintf(
+        "%d of %d period(s) have no calibration data and will return NA (flagged as extrapolating): %s",
+        length(no_data), length(periods), paste(no_data, collapse = ", ")
+      ), call. = FALSE)
+    }
+  }
+  
+  if (framework == "pooled-calibration"){
+    
+    shape_result <- extra_eval(
+      training_data = calib[ , env_conds], 
+      projection_data = proj[ , env_conds],
+      pr_ab = env_conds[1],
+      metric = distance
+    )
+    
+    shape_result$extrapolation_index <- shape_result$extrapolation
+    shape_result <- shape_result %>% select(extrapolation_index)
+    
+  }else if(framework == "period-matched"){
+    
+    calib_by_period <- split(calib, calib$pseudo_period)
+    
+    proj$.orig_row <- seq_len(nrow(proj))
+    proj_by_period <- split(proj, proj$pseudo_period)
+    
+    shape_by_period <- lapply(names(proj_by_period), function(m) {
+      
+      proj_p  <- proj_by_period[[p]]
+      calib_p <- calib_by_period[[p]]
+      
+      if (is.null(calib_p)) {
+        return(data.frame(.orig_row = proj_p$.orig_row, extrapolation_index = NA_real_))
+      }
+      
+      shape_p <- extra_eval(
+        training_data = calib_p[ , env_conds], 
+        projection_data = proj_p[ , env_conds],
+        pr_ab = env_conds[1],
+        metric = distance
+      )
+      
+      data.frame(
+        .orig_row = proj_p$.orig_row,
+        extrapolation_index = shape_p$extrapolation
+      )
+      
+    })
+    
+    shape_result <- bind_rows(shape_by_period) %>% arrange(.orig_row)
+    
+  }else{
+    
+    stop(sprintf("framework needs to be specified: pooled-calibration or period-matched"))
+    
+  }
+  
+  df <- proj
+  df$extrapolation_index <- shape_result$extrapolation_index
+  df$.orig_row <- NULL
+  df$extrap_flag <- df$extrapolation_index > shape_threshold
+  
+  if (framework == "period-matched"){
+    df <- df %>% mutate(
+      extrap_flag = case_when(
+        is.na(extrapolation_index) ~ TRUE,
+        extrap_flag == TRUE ~ TRUE,
+        extrap_flag == FALSE ~ FALSE
+      )
+    )
+  }
+  
+  df$critical_ped <- if (!is.null(critical_periods)) df$pseudo_period %in% critical_periods else NA
+  
+  df <- df %>% arrange(x, y, pseudo_period)
+  
+  longest_run <- function(flag) {
+    r <- rle(flag)
+    if (!any(r$values)) return(0)
+    max(r$lengths[r$values])
+  }
+  
+  n_episodes <- function(flag) {
+    r <- rle(flag)
+    sum(r$values)
+  }
+  
+  per_cell <- df %>%
+    group_by(x, y) %>%
+    summarise(
+      n_periods                  = sum(!is.na(extrapolation_index)),
+      mean_extrap                = mean(extrapolation_index, na.rm = TRUE),
+      p95_extrap                 = quantile(extrapolation_index, 0.95, na.rm = TRUE),
+      prop_periods_extrapolating  = mean(extrap_flag),
+      longest_extrapolating_run  = longest_run(extrap_flag),
+      n_episodes                 = n_episodes(extrap_flag),
+      extrap_degree_periods      = sum(pmax(extrapolation_index - shape_threshold, 0), na.rm = TRUE),
+      volatility_metric          = mean(abs(diff(extrapolation_index)), na.rm = TRUE),
+      mean_margin_to_threshold   = mean(extrapolation_index - shape_threshold, na.rm = TRUE),
+      .groups = "drop"
+    )
+  
+  if (!is.null(critical_periods)) {
+    timing <- df %>%
+      group_by(x, y) %>%
+      summarise(
+        prop_critical_extrapolating = mean(extrap_flag[critical_ped]),
+        mean_extrap_critical = mean(extrapolation_index[critical_ped], na.rm = TRUE),
+        .groups = "drop"
+      )
+    per_cell <- left_join(per_cell, timing, by = c("x", "y"))
+  }
+  
+  trend <- df %>%
+    group_by(x, y) %>%
+    summarise(
+      trend_slope = {
+        ok <- is.finite(extrapolation_index) & is.finite(pseudo_period)
+        v  <- if (sum(ok) >= 2) stats::var(pseudo_period[ok]) else NA_real_
+        if (isTRUE(v > 0)) {
+          stats::cov(pseudo_period[ok], extrapolation_index[ok]) / v
+        } else {
+          NA_real_
+        }
+      },
+      .groups = "drop"
+    )
+  per_cell <- left_join(per_cell, trend, by = c("x", "y"))
+  
+  list(
+    per_cell_summary = per_cell,
+    values = df
+  )
+  
+}
