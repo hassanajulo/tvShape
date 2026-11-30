@@ -64,6 +64,9 @@ print(elapsed_time)
 sha <- result_pooled$per_cell_summary
 sha_p <- result_period$per_cell_summary
 
+df <- result_pooled$values
+df_p <- result_period$values
+
 metrics_to_plot <- names(result_pooled$per_cell_summary)[4:length(names(result_pooled$per_cell_summary))]
 
 plots <- lapply(metrics_to_plot, function(m){

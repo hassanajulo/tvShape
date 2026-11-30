@@ -253,13 +253,12 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   }
   
   trend <- df %>%
-    group_by(x, y) %>%
+    group_by(x, y) %>% drop_na() %>%
     summarise(
       trend_slope = {
-        ok <- is.finite(extrapolation_index) & is.finite(pseudo_period)
-        v  <- if (sum(ok) >= 2) stats::var(pseudo_period[ok]) else NA_real_
-        if (isTRUE(v > 0)) {
-          stats::cov(pseudo_period[ok], extrapolation_index[ok]) / v
+        v  <- if (length(extrapolation_index) >= 2) stats::var(pseudo_period) else NA_real_
+        if (v > 0) {
+          stats::cov(pseudo_period, extrapolation_index)
         } else {
           NA_real_
         }
