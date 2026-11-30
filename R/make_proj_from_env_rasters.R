@@ -16,8 +16,6 @@ make_proj_from_env_rasters <- function(rasters) {
   
   out <- tidyr::drop_na(out)
   
-  out$pseudo_period <- match(out$period, sort(unique(out$period)))
-  
   out
   
 }

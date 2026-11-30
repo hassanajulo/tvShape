@@ -12,6 +12,8 @@ var_3 <- terra::rast(here("data", "terraclimate_vpd_monthly_2019_2022.tif"))
 
 proj <- make_proj_from_env_rasters(list(var_1 = var_1, var_2 = var_2, var_3 = var_3))
 
+proj$pseudo_period2 <- as.integer(substr(proj$period, 5, 6))
+
 calib <- proj %>% dplyr::slice_sample(n = 3000)
 
 nigeria <- vect(here("data", "nigeria_boundary.gpkg"))
