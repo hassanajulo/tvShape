@@ -1,5 +1,7 @@
-time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, framework = NULL, shape_threshold = 1, critical_periods = NULL, distance = NULL) {
-  
+source(here("R", "check_no_missing.R"))
+
+time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL,  framework = NULL, shape_threshold = 1, critical_periods = NULL, distance = NULL) {
+
   if (is.null(calib) || !is.data.frame(calib) || nrow(calib) == 0) {
     stop("calib must be a non-empty data frame.")
   }
@@ -11,6 +13,10 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   if (length(env_conds) == 0) {
     stop("env_conds must be provided.")
   }
+  
+  check_no_missing(calib, c(env_conds), "calib")
+  
+  check_no_missing(proj,  c(env_conds, "x", "y"), "proj")
   
   missing_calib <- setdiff(env_conds, colnames(calib))
   missing_proj  <- setdiff(env_conds, colnames(proj))
@@ -59,8 +65,26 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     stop("proj_period must not contain NA values.")
   }
   
+  if (is.null(proj_x)){
+    stop("proj_x must be provided.")
+  }
+  
+  if (is.null(proj_y)){
+    stop("proj_y must be provided.")
+  }
+  
+  if (anyNA(proj_x)){
+    stop("proj_x must not contain NA values.")
+  }
+  
+  if (anyNA(proj_y)) {
+    stop("proj_y must not contain NA values.")
+  }
+  
   calib <- calib %>% mutate(pseudo_period = calib[[calib_period]])
   proj <- proj %>% mutate(pseudo_period = proj[[calib_period]])
+  proj <- proj %>% mutate(x = proj[[proj_x]])
+  proj <- proj %>% mutate(y = proj[[proj_y]])
   
   bad_periods <- character(0)
   

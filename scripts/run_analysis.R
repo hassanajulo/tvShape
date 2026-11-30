@@ -12,8 +12,9 @@ var_3 <- terra::rast(here("data", "terraclimate_vpd_monthly_2019_2022.tif"))
 
 proj <- make_proj_from_env_rasters(list(var_1 = var_1, var_2 = var_2, var_3 = var_3))
 
-proj$pseudo_period2 <- as.integer(substr(proj$period, 5, 6))
+proj$pseudo_period <- as.integer(substr(proj$period, 5, 6))
 
+set.seed(123)
 calib <- proj %>% dplyr::slice_sample(n = 3000)
 
 nigeria <- vect(here("data", "nigeria_boundary.gpkg"))
@@ -37,6 +38,8 @@ plot(
   pch = 16
 )
 
+x <- colnames(proj)[1]
+y <- colnames(proj)[2]
 env_c <- colnames(proj)[4:6]
 calib_p <- colnames(calib)[7]
 proj_p <- colnames(proj)[7]
@@ -47,13 +50,13 @@ c_p = c(1,4,6,8)
 d = "mahalanobis"
 
 start_time <- Sys.time()
-result_pooled <- time_var_extra_val(calib = calib, proj = proj, env_conds = env_c, calib_period = calib_p, proj_period = proj_p, framework = f_w_1, shape_threshold = s_t, critical_periods = c_p, distance = d)
+result_pooled <- time_var_extra_val(calib = calib, proj = proj, env_conds = env_c, calib_period = calib_p, proj_period = proj_p, proj_x = x, proj_y = y, framework = f_w_1, shape_threshold = s_t, critical_periods = c_p, distance = d)
 end_time <- Sys.time()
 elapsed_time <- end_time - start_time
 print(elapsed_time)
 
 start_time <- Sys.time()
-result_period <- time_var_extra_val(calib = calib, proj = proj, env_conds = env_c, calib_period = calib_p, proj_period = calib_p, framework = f_w_2, shape_threshold = s_t, critical_periods = c_p, distance = d)
+result_period <- time_var_extra_val(calib = calib, proj = proj, env_conds = env_c, calib_period = calib_p, proj_period = proj_p, proj_x = x, proj_y = y, framework = f_w_2, shape_threshold = s_t, critical_periods = c_p, distance = d)
 end_time <- Sys.time()
 elapsed_time <- end_time - start_time
 print(elapsed_time)
