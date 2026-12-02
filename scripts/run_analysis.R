@@ -70,7 +70,7 @@ df_p <- result_period$values
 metrics_to_plot <- names(result_pooled$per_cell_summary)[4:length(names(result_pooled$per_cell_summary))]
 
 plots <- lapply(metrics_to_plot, function(m){
-  result_pooled$per_cell_summary %>%
+  sha %>%
     ggplot(aes(x = x, y = y, fill = .data[[m]])) +
     geom_raster() +
     scale_fill_viridis_c() +
@@ -82,7 +82,7 @@ plots <- lapply(metrics_to_plot, function(m){
 plots
 
 p_plots <- lapply(metrics_to_plot, function(m) {
-  result_period$per_cell_summary %>%
+  sha_p %>%
     ggplot(aes(x = x, y = y, fill = .data[[m]])) +
     geom_raster() +
     scale_fill_viridis_c() +

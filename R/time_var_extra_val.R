@@ -1,6 +1,9 @@
 source(here("R", "check_no_missing.R"))
+source(here("R", "mean_gap_between_episodes.R"))
+source(here("R", "prop_half.R"))
+source(here("R", "prop_in_persistent_episodes.R"))
 
-time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL,  framework = NULL, shape_threshold = 1, critical_periods = NULL, distance = NULL) {
+time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, severe_multiplier = 2, persistent_k = 3, critical_periods = NULL, distance = NULL) {
 
   if (is.null(calib) || !is.data.frame(calib) || nrow(calib) == 0) {
     stop("calib must be a non-empty data frame.")
@@ -45,6 +48,10 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     stop("shape_threshold must be a single number.")
   }
   
+  if (!is.numeric(severe_multiplier) || length(severe_multiplier) != 1 || is.na(severe_multiplier) || severe_multiplier <= 1) {
+    stop("severe_multiplier must be a single number greater than 1.")
+  }
+  
   if (!isTRUE(framework %in% c("pooled-calibration", "period-matched"))){
     stop("framework must be 'pooled-calibration' or 'period-matched'.")
   }
@@ -79,6 +86,10 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   
   if (anyNA(proj_y)) {
     stop("proj_y must not contain NA values.")
+  }
+  
+  if (!is.numeric(persistent_k) || length(persistent_k) != 1 || is.na(persistent_k) || persistent_k < 1) {
+    stop("persistent_k must be a single number >= 1.")
   }
   
   calib <- calib %>% mutate(pseudo_period = calib[[calib_period]])
@@ -230,14 +241,23 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     group_by(x, y) %>%
     summarise(
       n_periods                  = sum(!is.na(extrapolation_index)),
+      prop_periods_extrapolating = mean(extrap_flag),
+      prop_periods_severe        = mean(extrapolation_index > severe_multiplier * shape_threshold, na.rm = TRUE),
+      prop_extrap_first_half     = prop_half(extrap_flag, "first"),
+      prop_extrap_second_half    = prop_half(extrap_flag, "second"),
+      change_in_prop_extrap      = prop_extrap_second_half - prop_extrap_first_half,
       mean_extrap                = mean(extrapolation_index, na.rm = TRUE),
       p95_extrap                 = quantile(extrapolation_index, 0.95, na.rm = TRUE),
-      prop_periods_extrapolating  = mean(extrap_flag),
+      extrap_degree_periods      = sum(pmax(extrapolation_index - shape_threshold, 0), na.rm = TRUE),
+      mean_margin_to_threshold   = mean(extrapolation_index - shape_threshold, na.rm = TRUE),
+      first_extrap_period        = if (any(extrap_flag %in% TRUE)) min(pseudo_period[extrap_flag %in% TRUE]) else NA_integer_,
+      period_of_max              = if (any(!is.na(extrapolation_index))) pseudo_period[which.max(extrapolation_index)] else NA_integer_,
       longest_extrapolating_run  = longest_run(extrap_flag),
       n_episodes                 = n_episodes(extrap_flag),
-      extrap_degree_periods      = sum(pmax(extrapolation_index - shape_threshold, 0), na.rm = TRUE),
+      mean_episode_length        = { r <- rle(extrap_flag %in% TRUE); if (any(r$values)) mean(r$lengths[r$values]) else 0 },
+      mean_gap_length = mean_gap_between_episodes(extrap_flag),
+      prop_extrap_persistent = prop_in_persistent_episodes(extrap_flag, k = persistent_k),
       volatility_metric          = mean(abs(diff(extrapolation_index)), na.rm = TRUE),
-      mean_margin_to_threshold   = mean(extrapolation_index - shape_threshold, na.rm = TRUE),
       .groups = "drop"
     )
   
@@ -251,21 +271,6 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
       )
     per_cell <- left_join(per_cell, timing, by = c("x", "y"))
   }
-  
-  trend <- df %>%
-    group_by(x, y) %>% drop_na() %>%
-    summarise(
-      trend_slope = {
-        v  <- if (length(extrapolation_index) >= 2) stats::var(pseudo_period) else NA_real_
-        if (v > 0) {
-          stats::cov(pseudo_period, extrapolation_index)
-        } else {
-          NA_real_
-        }
-      },
-      .groups = "drop"
-    )
-  per_cell <- left_join(per_cell, trend, by = c("x", "y"))
   
   list(
     per_cell_summary = per_cell,
