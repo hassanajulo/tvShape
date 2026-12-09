@@ -1,7 +1,6 @@
 source(here("R", "check_no_missing.R"))
 source(here("R", "mean_gap_between_episodes.R"))
 source(here("R", "prop_half.R"))
-source(here("R", "prop_in_persistent_episodes.R"))
 
 time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, severe_multiplier = 2, critical_periods = NULL, distance = NULL) {
 
