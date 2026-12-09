@@ -1,0 +1,16 @@
+
+  
+  trend <- df %>%
+    group_by(x, y) %>% drop_na() %>%
+    summarise(
+      trend_slope = {
+        v  <- if (length(extrapolation_index) >= 2) stats::var(pseudo_period) else NA_real_
+        if (v > 0) {
+          stats::cov(pseudo_period, extrapolation_index)
+        } else {
+          NA_real_
+        }
+      },
+      .groups = "drop"
+    )
+  per_cell <- left_join(per_cell, trend, by = c("x", "y"))

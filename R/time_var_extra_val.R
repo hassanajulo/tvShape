@@ -3,7 +3,7 @@ source(here("R", "mean_gap_between_episodes.R"))
 source(here("R", "prop_half.R"))
 source(here("R", "prop_in_persistent_episodes.R"))
 
-time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, severe_multiplier = 2, persistent_k = 3, critical_periods = NULL, distance = NULL) {
+time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, severe_multiplier = 2, critical_periods = NULL, distance = NULL) {
 
   if (is.null(calib) || !is.data.frame(calib) || nrow(calib) == 0) {
     stop("calib must be a non-empty data frame.")
@@ -86,10 +86,6 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   
   if (anyNA(proj_y)) {
     stop("proj_y must not contain NA values.")
-  }
-  
-  if (!is.numeric(persistent_k) || length(persistent_k) != 1 || is.na(persistent_k) || persistent_k < 1) {
-    stop("persistent_k must be a single number >= 1.")
   }
   
   calib <- calib %>% mutate(pseudo_period = calib[[calib_period]])
@@ -256,7 +252,6 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
       n_episodes                 = n_episodes(extrap_flag),
       mean_episode_length        = { r <- rle(extrap_flag %in% TRUE); if (any(r$values)) mean(r$lengths[r$values]) else 0 },
       mean_gap_length = mean_gap_between_episodes(extrap_flag),
-      prop_extrap_persistent = prop_in_persistent_episodes(extrap_flag, k = persistent_k),
       volatility_metric          = mean(abs(diff(extrapolation_index)), na.rm = TRUE),
       .groups = "drop"
     )
@@ -278,3 +273,6 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   )
   
 }
+
+#geryan
+#dhduncan

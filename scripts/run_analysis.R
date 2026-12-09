@@ -15,7 +15,7 @@ proj <- make_proj_from_env_rasters(list(var_1 = var_1, var_2 = var_2, var_3 = va
 proj$pseudo_period <- as.integer(substr(proj$period, 5, 6))
 
 set.seed(123)
-calib <- proj %>% dplyr::slice_sample(n = 3000)
+calib <- proj %>% dplyr::slice_sample(n = 1000)
 
 nigeria <- vect(here("data", "nigeria_boundary.gpkg"))
 
