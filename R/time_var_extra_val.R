@@ -1,9 +1,12 @@
-source(here("R", "check_no_missing.R"))
-source(here("R", "mean_gap_between_episodes.R"))
-source(here("R", "prop_half.R"))
+#install.packages("remotes")
+#remotes::install_github("sjevelazco/flexsdm")
 
-time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, severe_multiplier = 2, critical_periods = NULL, distance = NULL) {
+source(here::here("R", "check_no_missing.R"))
+source(here::here("R", "mean_gap_between_episodes.R"))
+source(here::here("R", "prop_half.R"))
 
+time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, critical_periods = NULL, distance = NULL) {
+  
   if (is.null(calib) || !is.data.frame(calib) || nrow(calib) == 0) {
     stop("calib must be a non-empty data frame.")
   }
@@ -47,10 +50,6 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     stop("shape_threshold must be a single number.")
   }
   
-  if (!is.numeric(severe_multiplier) || length(severe_multiplier) != 1 || is.na(severe_multiplier) || severe_multiplier <= 1) {
-    stop("severe_multiplier must be a single number greater than 1.")
-  }
-  
   if (!isTRUE(framework %in% c("pooled-calibration", "period-matched"))){
     stop("framework must be 'pooled-calibration' or 'period-matched'.")
   }
@@ -87,10 +86,10 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     stop("proj_y must not contain NA values.")
   }
   
-  calib <- calib %>% mutate(pseudo_period = calib[[calib_period]])
-  proj <- proj %>% mutate(pseudo_period = proj[[calib_period]])
-  proj <- proj %>% mutate(x = proj[[proj_x]])
-  proj <- proj %>% mutate(y = proj[[proj_y]])
+  calib <- calib |> dplyr::mutate(pseudo_period = calib[[calib_period]])
+  proj <- proj |> dplyr::mutate(pseudo_period = proj[[proj_period]])
+  proj <- proj |> dplyr::mutate(x = proj[[proj_x]])
+  proj <- proj |> dplyr::mutate(y = proj[[proj_y]])
   
   bad_periods <- character(0)
   
@@ -154,15 +153,15 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   
   if (framework == "pooled-calibration"){
     
-    shape_result <- extra_eval(
-      training_data = calib[ , env_conds], 
+    shape_result <- flexsdm::extra_eval(
+      training_data = calib[ , env_conds],
       projection_data = proj[ , env_conds],
       pr_ab = env_conds[1],
       metric = distance
     )
     
     shape_result$extrapolation_index <- shape_result$extrapolation
-    shape_result <- shape_result %>% select(extrapolation_index)
+    shape_result <- shape_result |> dplyr::select(extrapolation_index)
     
   }else if(framework == "period-matched"){
     
@@ -171,7 +170,7 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     proj$.orig_row <- seq_len(nrow(proj))
     proj_by_period <- split(proj, proj$pseudo_period)
     
-    shape_by_period <- lapply(names(proj_by_period), function(m) {
+    shape_by_period <- lapply(names(proj_by_period), function(p) {
       
       proj_p  <- proj_by_period[[p]]
       calib_p <- calib_by_period[[p]]
@@ -180,8 +179,8 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
         return(data.frame(.orig_row = proj_p$.orig_row, extrapolation_index = NA_real_))
       }
       
-      shape_p <- extra_eval(
-        training_data = calib_p[ , env_conds], 
+      shape_p <- flexsdm::extra_eval(
+        training_data = calib_p[ , env_conds],
         projection_data = proj_p[ , env_conds],
         pr_ab = env_conds[1],
         metric = distance
@@ -194,7 +193,7 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
       
     })
     
-    shape_result <- bind_rows(shape_by_period) %>% arrange(.orig_row)
+    shape_result <- dplyr::bind_rows(shape_by_period) |> dplyr::arrange(.orig_row)
     
   }else{
     
@@ -208,8 +207,8 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   df$extrap_flag <- df$extrapolation_index > shape_threshold
   
   if (framework == "period-matched"){
-    df <- df %>% mutate(
-      extrap_flag = case_when(
+    df <- df |> dplyr::mutate(
+      extrap_flag = dplyr::case_when(
         is.na(extrapolation_index) ~ TRUE,
         extrap_flag == TRUE ~ TRUE,
         extrap_flag == FALSE ~ FALSE
@@ -219,7 +218,9 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   
   df$critical_ped <- if (!is.null(critical_periods)) df$pseudo_period %in% critical_periods else NA
   
-  df <- df %>% arrange(x, y, pseudo_period)
+  df <- df |> dplyr::mutate(pseudo_period = as.numeric(pseudo_period))
+  
+  df <- df |> dplyr::arrange(x, y, pseudo_period)
   
   longest_run <- function(flag) {
     r <- rle(flag)
@@ -232,17 +233,16 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     sum(r$values)
   }
   
-  per_cell <- df %>%
-    group_by(x, y) %>%
-    summarise(
+  per_cell <- df |>
+    dplyr::group_by(x, y) |>
+    dplyr::summarise(
       n_periods                  = sum(!is.na(extrapolation_index)),
       prop_periods_extrapolating = mean(extrap_flag),
-      prop_periods_severe        = mean(extrapolation_index > severe_multiplier * shape_threshold, na.rm = TRUE),
       prop_extrap_first_half     = prop_half(extrap_flag, "first"),
       prop_extrap_second_half    = prop_half(extrap_flag, "second"),
       change_in_prop_extrap      = prop_extrap_second_half - prop_extrap_first_half,
       mean_extrap                = mean(extrapolation_index, na.rm = TRUE),
-      p95_extrap                 = quantile(extrapolation_index, 0.95, na.rm = TRUE),
+      p95_extrap                 = stats::quantile(extrapolation_index, 0.95, na.rm = TRUE),
       extrap_degree_periods      = sum(pmax(extrapolation_index - shape_threshold, 0), na.rm = TRUE),
       mean_margin_to_threshold   = mean(extrapolation_index - shape_threshold, na.rm = TRUE),
       first_extrap_period        = if (any(extrap_flag %in% TRUE)) min(pseudo_period[extrap_flag %in% TRUE]) else NA_integer_,
@@ -256,14 +256,14 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
     )
   
   if (!is.null(critical_periods)) {
-    timing <- df %>%
-      group_by(x, y) %>%
-      summarise(
+    timing <- df |>
+      dplyr::group_by(x, y) |>
+      dplyr::summarise(
         prop_critical_extrapolating = mean(extrap_flag[critical_ped]),
         mean_extrap_critical = mean(extrapolation_index[critical_ped], na.rm = TRUE),
         .groups = "drop"
       )
-    per_cell <- left_join(per_cell, timing, by = c("x", "y"))
+    per_cell <- dplyr::left_join(per_cell, timing, by = c("x", "y"))
   }
   
   list(
@@ -272,6 +272,3 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   )
   
 }
-
-#geryan
-#dhduncan

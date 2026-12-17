@@ -9,6 +9,3 @@ library(dplyr)
 library(tidyr)
 library(flexsdm)
 library(remotes)
-
-#install.packages("remotes")
-#remotes::install_github("sjevelazco/flexsdm")

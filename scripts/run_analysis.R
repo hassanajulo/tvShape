@@ -1,8 +1,18 @@
 rm(list = ls())
 
 library(here)
+library(spmoran)
+library(spdep)
+library(ggplot2)
+library(MASS)
+library(mgcv)
+library(fuzzySim)
+library(terra)
+library(dplyr)
+library(tidyr)
+library(flexsdm)
+library(remotes)
 
-source(here("R", "libraries.R"))
 source(here("R", "make_proj_from_env_rasters.R"))
 source(here("R", "time_var_extra_val.R"))
 
