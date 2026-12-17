@@ -1,6 +1,3 @@
-#install.packages("remotes")
-#remotes::install_github("sjevelazco/flexsdm")
-
 source(here::here("R", "check_no_missing.R"))
 source(here::here("R", "mean_gap_between_episodes.R"))
 source(here::here("R", "prop_half.R"))
@@ -84,6 +81,16 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   
   if (anyNA(proj_y)) {
     stop("proj_y must not contain NA values.")
+  }
+  
+  if (!requireNamespace("flexsdm", quietly = TRUE)) {
+    
+    remotes::install_github("sjevelazco/flexsdm")
+    
+    if (!requireNamespace("flexsdm", quietly = TRUE)) {
+      stop("flexsdm could not be installed. Try: remotes::install_github('sjevelazco/flexsdm')")
+    }
+    
   }
   
   calib <- calib |> dplyr::mutate(pseudo_period = calib[[calib_period]])
