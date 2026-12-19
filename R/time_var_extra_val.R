@@ -1,6 +1,8 @@
 source(here::here("R", "check_no_missing.R"))
 source(here::here("R", "mean_gap_between_episodes.R"))
 source(here::here("R", "prop_half.R"))
+source(here::here("R", "longest_run.R"))
+source(here::here("R", "n_episodes.R"))
 
 time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, calib_period = NULL, proj_period = NULL, proj_x = NULL, proj_y = NULL, framework = NULL, shape_threshold = 1, critical_periods = NULL, distance = NULL) {
   
@@ -228,17 +230,6 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   df <- df |> dplyr::mutate(pseudo_period = as.numeric(pseudo_period))
   
   df <- df |> dplyr::arrange(x, y, pseudo_period)
-  
-  longest_run <- function(flag) {
-    r <- rle(flag)
-    if (!any(r$values)) return(0)
-    max(r$lengths[r$values])
-  }
-  
-  n_episodes <- function(flag) {
-    r <- rle(flag)
-    sum(r$values)
-  }
   
   per_cell <- df |>
     dplyr::group_by(x, y) |>
