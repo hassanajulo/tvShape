@@ -1,2 +1,2 @@
 # tvShape
-A simple framework to summarize extrapolation values for time-varying ecological niche models.
+A simple framework to summarize extrapolation indices for time-varying species distribution models.
