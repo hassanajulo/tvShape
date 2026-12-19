@@ -138,36 +138,25 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
         if (anyNA(cm) || any(!is.finite(cm))) {
           errors <- c(errors, sprintf("  - %s: correlation matrix could not be computed (NA/NaN)", p))
         } else if (qr(cm)$rank < p_vars) {
-          errors <- c(errors, sprintf(
-            "  - %s: singular covariance (%d complete rows, %d variables; collinear or too few rows)",
-            p, nrow(tr), p_vars))
+          errors <- c(errors, sprintf("  - %s: singular covariance (%d complete rows, %d variables; collinear or too few rows)", p, nrow(tr), p_vars))
         }
       }
     }
     
     if (length(errors) > 0) {
-      stop("Calibration data cannot be used for the following period(s):\n",
-           paste(errors, collapse = "\n"), call. = FALSE)
+      stop("Calibration data cannot be used for the following period(s):\n", paste(errors, collapse = "\n"), call. = FALSE)
     }
     
     bad_periods <- no_data
     
     if (length(no_data) > 0) {
-      warning(sprintf(
-        "%d of %d period(s) have no calibration data and will return NA (flagged as extrapolating): %s",
-        length(no_data), length(periods), paste(no_data, collapse = ", ")
-      ), call. = FALSE)
+      warning(sprintf("%d of %d period(s) have no calibration data and will return NA (flagged as extrapolating): %s", length(no_data), length(periods), paste(no_data, collapse = ", ")), call. = FALSE)
     }
   }
   
   if (framework == "pooled-calibration"){
     
-    shape_result <- flexsdm::extra_eval(
-      training_data = calib[ , env_conds],
-      projection_data = proj[ , env_conds],
-      pr_ab = env_conds[1],
-      metric = distance
-    )
+    shape_result <- flexsdm::extra_eval(training_data = calib[ , env_conds], projection_data = proj[ , env_conds], pr_ab = env_conds[1], metric = distance)
     
     shape_result$extrapolation_index <- shape_result$extrapolation
     shape_result <- shape_result |> dplyr::select(extrapolation_index)
@@ -188,17 +177,9 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
         return(data.frame(.orig_row = proj_p$.orig_row, extrapolation_index = NA_real_))
       }
       
-      shape_p <- flexsdm::extra_eval(
-        training_data = calib_p[ , env_conds],
-        projection_data = proj_p[ , env_conds],
-        pr_ab = env_conds[1],
-        metric = distance
-      )
+      shape_p <- flexsdm::extra_eval(training_data = calib_p[ , env_conds],  projection_data = proj_p[ , env_conds], pr_ab = env_conds[1], metric = distance)
       
-      data.frame(
-        .orig_row = proj_p$.orig_row,
-        extrapolation_index = shape_p$extrapolation
-      )
+      data.frame(.orig_row = proj_p$.orig_row, extrapolation_index = shape_p$extrapolation)
       
     })
     
@@ -217,8 +198,7 @@ time_var_extra_val <- function(calib = NULL, proj = NULL, env_conds = NULL, cali
   
   if (framework == "period-matched"){
     df <- df |> dplyr::mutate(
-      extrap_flag = dplyr::case_when(
-        is.na(extrapolation_index) ~ TRUE,
+      extrap_flag = dplyr::case_when(is.na(extrapolation_index) ~ TRUE,
         extrap_flag == TRUE ~ TRUE,
         extrap_flag == FALSE ~ FALSE
       )
